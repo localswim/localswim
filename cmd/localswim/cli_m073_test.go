@@ -74,9 +74,9 @@ func TestM073ProvisionAndGrantWorkflow(t *testing.T) {
 	for _, lane := range view.Lanes {
 		lanes[lane.Key] = lane.ID
 	}
-	backlog, progress, completed := lanes["backlog"], lanes["in_progress"], lanes["completed"]
+	backlog, progress, review, completed := lanes["backlog"], lanes["in_progress"], lanes["ready_for_review"], lanes["completed"]
 	botID := board.DefaultOwnerID
-	if backlog == "" || progress == "" || completed == "" || botID == "" {
+	if backlog == "" || progress == "" || review == "" || completed == "" || botID == "" {
 		t.Fatal("preset should expose the grant targets")
 	}
 	revision := func() string {
@@ -111,7 +111,8 @@ func TestM073ProvisionAndGrantWorkflow(t *testing.T) {
 		LaneID string `json:"lane_id"`
 	}
 	decode(run(bot, "", "card", "create", board.ID, backlog, "Backlog card"), &card)
-	run(bot, "HTTP 403", "card", "move", board.ID, card.ID, progress)
+	// The preset does not let Bot move Backlog straight to Ready For Review.
+	run(bot, "HTTP 403", "card", "move", board.ID, card.ID, review)
 
 	current := revision()
 	run(human, "revision mismatch", "policy", "grant", board.ID, "create", "1", botID, progress)
@@ -123,14 +124,14 @@ func TestM073ProvisionAndGrantWorkflow(t *testing.T) {
 	want.CreateGrants = append(want.CreateGrants, map[string]string{"user_id": botID, "lane_id": progress})
 	assertPolicy()
 	run(bot, "", "card", "create", board.ID, progress, "In Progress card")
-	run(bot, "HTTP 403", "card", "move", board.ID, card.ID, progress)
+	run(bot, "HTTP 403", "card", "move", board.ID, card.ID, review)
 
-	run(human, "", "policy", "grant", board.ID, "move", revision(), botID, backlog, progress)
-	want.MoveGrants = append(want.MoveGrants, map[string]string{"user_id": botID, "from_lane_id": backlog, "to_lane_id": progress})
+	run(human, "", "policy", "grant", board.ID, "move", revision(), botID, backlog, review)
+	want.MoveGrants = append(want.MoveGrants, map[string]string{"user_id": botID, "from_lane_id": backlog, "to_lane_id": review})
 	assertPolicy()
-	decode(run(bot, "", "card", "move", board.ID, card.ID, progress), &card)
-	if card.LaneID != progress {
-		t.Fatal("the granted movement did not put the card in In Progress")
+	decode(run(bot, "", "card", "move", board.ID, card.ID, review), &card)
+	if card.LaneID != review {
+		t.Fatal("the granted movement did not put the card in Ready For Review")
 	}
 	run(bot, "HTTP 403", "card", "move", board.ID, card.ID, completed)
 }

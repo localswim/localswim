@@ -38,7 +38,7 @@ func terryWorkflow(boardID string, now time.Time, principals []user) workflow {
 		{review, backlog}, {review, ready}, {review, inProgress}, {review, completed},
 	}
 	botMoves := [][2]int{
-		{backlog, ready}, {backlog, needsTerry}, {backlog, blocked},
+		{backlog, ready}, {backlog, inProgress}, {backlog, needsTerry}, {backlog, blocked},
 		{ready, backlog}, {ready, inProgress}, {ready, blocked}, {ready, needsTerry},
 		{inProgress, backlog}, {inProgress, ready}, {inProgress, blocked}, {inProgress, needsTerry}, {inProgress, review},
 		{blocked, backlog}, {blocked, ready}, {blocked, inProgress}, {blocked, needsTerry}, {blocked, review},

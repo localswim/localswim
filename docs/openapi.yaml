@@ -951,7 +951,8 @@ paths:
       - 66
       description: Omitting both preset and workflow uses the built-in generic workflow. The terry preset
         provisions the seven-lane workflow with P0 through P5, P3 Normal, Bot as the default owner,
-        V1-equivalent Human and Bot lane grants, Backlog dependency reorder, and Ready For Review bulk approval.
+        V1-equivalent Human and Bot lane grants plus Bot's Backlog to In Progress move, Backlog dependency reorder,
+        and Ready For Review bulk approval.
         Supplied custom workflow definitions are validated together. UUIDs are normalized before checking references.
         Creation never imports V1 data. A custom workflow attaches its explicitly identified users to the new board.
         An existing global UUID must have the same immutable kind and compatible definition.

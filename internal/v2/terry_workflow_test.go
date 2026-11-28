@@ -25,7 +25,7 @@ func TestTerryWorkflowPreset(t *testing.T) {
 		humanMoves, botMoves string
 	}{
 		{"backlog", "Backlog", "ordinary", true, true, false,
-			"ready_for_work in_progress needs_terry_action blocked", "ready_for_work needs_terry_action blocked"},
+			"ready_for_work in_progress needs_terry_action blocked", "ready_for_work in_progress needs_terry_action blocked"},
 		{"ready_for_work", "Ready For Work", "ordinary", true, false, false,
 			"backlog in_progress needs_terry_action", "backlog in_progress blocked needs_terry_action"},
 		{"in_progress", "In Progress", "ordinary", false, false, false,
@@ -41,7 +41,7 @@ func TestTerryWorkflowPreset(t *testing.T) {
 	if len(initial.Lanes) != len(lanes) {
 		t.Fatalf("got %d preset lanes, want %d", len(initial.Lanes), len(lanes))
 	}
-	if len(initial.Policy.CreateGrants) != 8 || len(initial.Policy.MoveGrants) != 49 ||
+	if len(initial.Policy.CreateGrants) != 8 || len(initial.Policy.MoveGrants) != 50 ||
 		!initial.can(humanID, "approve") || initial.can(botID, "approve") {
 		t.Fatal("preset policy has incorrect grant counts or approval authority")
 	}
@@ -101,8 +101,8 @@ func TestTerryWorkflowPreset(t *testing.T) {
 	if first.OwnerID != botID || first.PriorityID != initial.Priorities[3].ID || first.TriageScore != 400 {
 		t.Fatalf("incorrect Bot card defaults: %+v", first)
 	}
-	move(bot, first, firstTag, inProgress, 403)
-	firstTag = move(human, first, firstTag, inProgress, 200)
+	move(bot, first, firstTag, review, 403)
+	firstTag = move(bot, first, firstTag, inProgress, 200)
 	firstTag = move(bot, first, firstTag, review, 200)
 	move(bot, first, firstTag, completed, 403)
 	create(human, blocked, "Human may create Blocked work", 201)

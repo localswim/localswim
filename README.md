@@ -61,15 +61,15 @@ Commands that read JSON require a file path or `-` for standard input.
 
 Use `policy grant` to add one creation or movement grant. Read the revision and
 user IDs with `board get` and the lane IDs with `board get --view lanes`.
-For example, to allow Bot to move cards directly from Backlog to In Progress on
-a Terry board, use the default owner's ID and those two lane UUIDs.
+For example, to allow Bot to move cards directly from Backlog to Ready For
+Review on a Terry board, use the default owner's ID and those two lane UUIDs.
 
 ```powershell
 $board = .\localswim.exe board get $terry.id | ConvertFrom-Json
 $lanes = (.\localswim.exe board get --view lanes $terry.id | ConvertFrom-Json).lanes
 $backlog = ($lanes | Where-Object key -eq backlog).id
-$inProgress = ($lanes | Where-Object key -eq in_progress).id
-.\localswim.exe policy grant $board.id move $board.revision $board.default_owner_id $backlog $inProgress
+$review = ($lanes | Where-Object key -eq ready_for_review).id
+.\localswim.exe policy grant $board.id move $board.revision $board.default_owner_id $backlog $review
 ```
 
 For a creation grant, use `policy grant BOARD_ID create REVISION USER_ID LANE_ID`.

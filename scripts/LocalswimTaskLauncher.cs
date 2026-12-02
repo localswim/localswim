@@ -11,9 +11,13 @@ using System.Text;
 // task uses at sign-in.
 //
 // Arguments: the log file, the full path of pwsh.exe, the full path of Start-Localswim.ps1, then
-// any arguments for the script. A failure to start PowerShell is appended to the log file.
+// any arguments for the script. Task Scheduler retries only a failure to start this launcher, so
+// the launcher itself tries PowerShell 3 times, 20 seconds apart, logging each failure.
 internal static class LocalswimTaskLauncher
 {
+    private const int Attempts = 3;
+    private static readonly TimeSpan Pause = TimeSpan.FromSeconds(20);
+
     private static int Main(string[] args)
     {
         if (args.Length < 3)
@@ -29,38 +33,53 @@ internal static class LocalswimTaskLauncher
         {
             command.Append(' ').Append(Quote(args[i]));
         }
-        try
+        string scriptFolder = Path.GetDirectoryName(Path.GetFullPath(script)) ?? ".";
+        var start = new ProcessStartInfo
         {
-            var start = new ProcessStartInfo
-            {
-                FileName = pwsh,
-                Arguments = command.ToString(),
-                WorkingDirectory = Path.GetDirectoryName(Path.GetDirectoryName(script)) ?? ".",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-            using (var process = Process.Start(start))
-            {
-                process.WaitForExit();
-                return process.ExitCode;
-            }
-        }
-        catch (Exception error)
+            FileName = pwsh,
+            Arguments = command.ToString(),
+            WorkingDirectory = Path.GetDirectoryName(scriptFolder) ?? scriptFolder,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        for (int attempt = 1; ; attempt++)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(log) ?? ".");
-                DateTime now = DateTime.Now;
-                string stamp = now.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture) +
-                    now.ToString("h:mmtt", CultureInfo.InvariantCulture).ToLowerInvariant();
-                File.AppendAllText(log, stamp + " Error: The logon task could not start PowerShell (" +
-                    pwsh + "): " + error.GetType().Name + ": " + error.Message + Environment.NewLine);
+                using (var process = Process.Start(start))
+                {
+                    process.WaitForExit();
+                    return process.ExitCode;
+                }
             }
-            catch
+            catch (Exception error)
             {
+                string next = attempt < Attempts ? "; trying again in 20 seconds." : "; giving up.";
+                Log(log, "Error: The logon task could not start PowerShell (" + pwsh + "), attempt " +
+                    attempt + " of " + Attempts + ": " + error.GetType().Name + ": " + error.Message + next);
+                if (attempt >= Attempts)
+                {
+                    return 1;
+                }
+                System.Threading.Thread.Sleep(Pause);
             }
-            return 1;
+        }
+    }
+
+    // Matches Start-Localswim.ps1's log lines: the laptop's local time as h:mmam.
+    private static void Log(string log, string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(log)) ?? ".");
+            DateTime now = DateTime.Now;
+            string stamp = now.ToString("yyyy-MM-dd ", CultureInfo.InvariantCulture) +
+                now.ToString("h:mmtt", CultureInfo.InvariantCulture).ToLowerInvariant();
+            File.AppendAllText(log, stamp + " " + message + Environment.NewLine);
+        }
+        catch
+        {
         }
     }
 

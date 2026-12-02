@@ -102,19 +102,26 @@ pwsh -NoProfile -File C:\Projects\localswim\scripts\Install-LocalswimLogonTask.p
 ```
 
 - The installer compiles `scripts/LocalswimTaskLauncher.cs` with the .NET
-  Framework C# compiler into `%LOCALAPPDATA%\localswim-v2\bin`, outside the
-  checkout. The task runs that launcher, which starts PowerShell with no window,
-  waits, and returns the script's exit code. The board watcher's relay task
-  starts the same way. Rerun the installer after changing the launcher's source.
+  Framework C# compiler into the task launcher,
+  `%LOCALAPPDATA%\localswim-v2\bin\LocalswimTaskLauncher.exe`, outside the
+  checkout. The task runs the task launcher, which starts PowerShell with no
+  window, waits, and returns the script's exit code. The board watcher's relay
+  task starts the same way. After a change to the task launcher's source is
+  merged, the installer MUST be run again, or the task keeps the old build.
 - The task runs 15 seconds after sign-in, at standard rights as an interactive
   principal, because the credentials are protected with this user's DPAPI key.
-  It runs at normal priority, which the service inherits.
-- If the task fails to run, Task Scheduler retries it up to 3 times, a minute
-  apart. It has no time limit, ignores a second start while one runs, and runs
-  on battery.
+  It runs at normal priority, which the service inherits. It has no time limit,
+  ignores a second start while one runs, and runs on battery.
+- Two retries cover a start that fails. If Windows cannot start the task
+  launcher, Task Scheduler retries up to 3 times, a minute apart. If the task
+  launcher cannot start PowerShell, it tries 3 times, 20 seconds apart. A
+  nonzero exit from `Start-Localswim.ps1` is not retried.
 - The task's Last Run Result is the script's exit code: 0 when localswim started
-  or was already running. `start.log` records each step and every failure,
-  including a PowerShell that would not start, so check it after a sign-in.
+  or was already running. `start.log` records each step and failure once the
+  script is running, and each time the task launcher cannot start PowerShell.
+  It does not record a failure to start the task launcher itself, or a refusal
+  of the script's arguments or receipt before its first step. For those, check
+  Last Run Result, or run `Start-Localswim.ps1` by hand to see the error.
 - Signing in after a shutdown or restart runs the task, including after a
   Fast Startup shutdown. Unlocking the screen or waking from sleep does not, and
   needs no launch, because the service keeps running. The task is not a

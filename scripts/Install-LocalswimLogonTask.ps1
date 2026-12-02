@@ -7,12 +7,13 @@ Registers the scheduled task that starts localswim when this Windows user signs 
 Compiles scripts\LocalswimTaskLauncher.cs into -LauncherDirectory, by default
 %LOCALAPPDATA%\localswim-v2\bin, and registers a task that runs it at every logon of the current
 user. The launcher starts scripts\Start-Localswim.ps1 in PowerShell with no window, waits for it,
-and returns its exit code, so the task's Last Run Result is the script's own. A failure to start
-PowerShell at all is written to the start log.
+and returns its exit code, so the task's Last Run Result is the script's own. It tries PowerShell
+3 times, 20 seconds apart, and writes each failure to the start log.
 
 The task runs 15 seconds after sign-in, at standard rights as an interactive principal, because
 the launch credentials are protected with this user's DPAPI key, and at normal priority, which
-the service inherits. If it fails to run, Task Scheduler retries it up to 3 times, a minute apart.
+the service inherits. If Windows fails to start the launcher, Task Scheduler retries up to 3
+times, a minute apart; a nonzero exit from the script is not retried.
 It has no time limit, ignores a second start while one runs, and runs on battery. Running this
 again rebuilds the launcher and replaces the task.
 
@@ -40,9 +41,13 @@ if (-not $IsWindows) { throw 'The logon task exists only on Windows.' }
 $pwsh = (Get-Command pwsh).Source
 $script = Join-Path $PSScriptRoot 'Start-Localswim.ps1'
 $log = Join-Path $env:LOCALAPPDATA 'localswim-v2\logs\start.log'
-$logIndex = [Array]::IndexOf([string[]]$StartArguments, '-LogFile')
-if ($logIndex -ge 0 -and $logIndex + 1 -lt $StartArguments.Count) {
-    $log = $StartArguments[$logIndex + 1]
+for ($i = 0; $i -lt $StartArguments.Count; $i++) {
+    if ($StartArguments[$i] -match '^-LogFile:(.+)$') {
+        $log = $Matches[1]
+    }
+    elseif ($StartArguments[$i] -eq '-LogFile' -and $i + 1 -lt $StartArguments.Count) {
+        $log = $StartArguments[$i + 1]
+    }
 }
 # Quoting stays simple by refusing the values Windows argument rules treat specially.
 foreach ($value in @($log, $pwsh, $script) + $StartArguments) {
@@ -51,7 +56,9 @@ foreach ($value in @($log, $pwsh, $script) + $StartArguments) {
     }
 }
 
-# Build the launcher beside, then over, any earlier copy, so a running copy is never half-written.
+# Build the task launcher beside any earlier copy and rename it over that copy only after the
+# compile succeeds, so a failed compile never replaces a working launcher. While the task is
+# running, Windows refuses the rename; the installer then stops here and keeps the old launcher.
 $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw "The C# compiler is missing at $csc." }
 New-Item -ItemType Directory -Path $LauncherDirectory -Force | Out-Null

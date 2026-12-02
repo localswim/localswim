@@ -4,9 +4,10 @@
 Exercises Start-Localswim.ps1 with disposable instances, and never touches production.
 
 .DESCRIPTION
-Builds nothing; pass a localswim executable. Every instance uses a scratch data directory,
-credential root, log and LOCALAPPDATA, and a port in 48970-48979. Each started service is
-stopped with its own Human token. check.ps1 runs this with a fresh build.
+Pass a localswim executable; the test compiles only the logon task launcher, into its scratch
+folder. Every instance uses a scratch data directory, credential root, log and LOCALAPPDATA, and
+a port in 48970-48979. The scratch path contains a space, so quoting is exercised. Each started
+service is stopped with its own Human token. check.ps1 runs this with a fresh build.
 
 .EXAMPLE
 pwsh -NoProfile -File scripts\Test-StartLocalswim.ps1 -Executable $env:TEMP\localswim-dev.exe
@@ -24,7 +25,7 @@ $busy = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Whe
 if ($busy) {
     throw "Test ports are in use ($(($busy.LocalPort | Sort-Object -Unique) -join ', ')); stop whatever holds them first."
 }
-$scratch = Join-Path ([IO.Path]::GetTempPath()) "localswim-start-test-$([guid]::NewGuid())"
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "localswim start test $([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $failures = [Collections.Generic.List[string]]::new()
 $running = [Collections.Generic.List[object]]::new()
@@ -124,9 +125,11 @@ try {
         finally {
             $listener.Stop()
         }
-        Assert ($code -eq 1) "The launcher returns the script's failure code."
+        $refused = Select-String -LiteralPath "$scratch\d1\start.log" -Pattern '48972 is in use by something other than localswim' -Quiet
+        Assert ($code -eq 1 -and $refused) "The launcher returns the script's failure code after the script reached its port check."
         $code = Invoke-Launcher @("$scratch\launcher.log", "$scratch\no-such-pwsh.exe", $start)
-        Assert ($code -eq 1 -and (Select-String -LiteralPath "$scratch\launcher.log" -Pattern 'could not start PowerShell' -Quiet)) 'The launcher logs a PowerShell that will not start.'
+        $attempts = @(Select-String -LiteralPath "$scratch\launcher.log" -Pattern 'could not start PowerShell .*attempt \d of 3').Count
+        Assert ($code -eq 1 -and $attempts -eq 3) 'The launcher tries a PowerShell that will not start 3 times, logging each.'
     }
     finally {
         $env:LOCALAPPDATA = $saved

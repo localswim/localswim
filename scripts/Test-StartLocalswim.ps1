@@ -119,13 +119,18 @@ try {
         Assert ($code -eq 0) 'The launcher returns 0 when the script succeeds.'
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 48972)
         $listener.Start()
+        # Its own log, so only this run's line can satisfy the check.
+        $foreignLog = "$scratch\launcher foreign.log"
+        $viaLauncher = $foreign.Clone()
+        $viaLauncher[$viaLauncher.IndexOf('-LogFile') + 1] = $foreignLog
         try {
-            $code = Invoke-Launcher (@("$scratch\d1\start.log", $pwsh, $start) + $foreign)
+            $code = Invoke-Launcher (@($foreignLog, $pwsh, $start) + $viaLauncher)
         }
         finally {
             $listener.Stop()
         }
-        $refused = Select-String -LiteralPath "$scratch\d1\start.log" -Pattern '48972 is in use by something other than localswim' -Quiet
+        $refused = (Test-Path -LiteralPath $foreignLog) -and
+            (Select-String -LiteralPath $foreignLog -Pattern '48972 is in use by something other than localswim' -Quiet)
         Assert ($code -eq 1 -and $refused) "The launcher returns the script's failure code after the script reached its port check."
         $code = Invoke-Launcher @("$scratch\launcher.log", "$scratch\no-such-pwsh.exe", $start)
         $attempts = @(Select-String -LiteralPath "$scratch\launcher.log" -Pattern 'could not start PowerShell .*attempt \d of 3').Count

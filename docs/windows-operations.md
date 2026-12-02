@@ -106,8 +106,9 @@ pwsh -NoProfile -File C:\Projects\localswim\scripts\Install-LocalswimLogonTask.p
   `%LOCALAPPDATA%\localswim-v2\bin\LocalswimTaskLauncher.exe`, outside the
   checkout. The task runs the task launcher, which starts PowerShell with no
   window, waits, and returns the script's exit code. The board watcher's relay
-  task starts the same way. After a change to the task launcher's source is
-  merged, the installer MUST be run again, or the task keeps the old build.
+  task starts the same way. After a merged change to the task launcher's source
+  or to the installer, the installer MUST be run again, or the task keeps the old
+  launcher and settings.
 - The task runs 15 seconds after sign-in, at standard rights as an interactive
   principal, because the credentials are protected with this user's DPAPI key.
   It runs at normal priority, which the service inherits. It has no time limit,

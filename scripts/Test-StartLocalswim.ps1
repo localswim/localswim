@@ -4,9 +4,10 @@
 Exercises Start-Localswim.ps1 with disposable instances, and never touches production.
 
 .DESCRIPTION
-Builds nothing; pass a localswim executable. Every instance uses a scratch data directory,
-credential root, log and LOCALAPPDATA, and a port in 48970-48979. Each started service is
-stopped with its own Human token. check.ps1 runs this with a fresh build.
+Pass a localswim executable; the test compiles only the logon task launcher, into its scratch
+folder. Every instance uses a scratch data directory, credential root, log and LOCALAPPDATA, and
+a port in 48970-48979. The scratch path contains a space, so quoting is exercised. Each started
+service is stopped with its own Human token. check.ps1 runs this with a fresh build.
 
 .EXAMPLE
 pwsh -NoProfile -File scripts\Test-StartLocalswim.ps1 -Executable $env:TEMP\localswim-dev.exe
@@ -24,7 +25,7 @@ $busy = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Whe
 if ($busy) {
     throw "Test ports are in use ($(($busy.LocalPort | Sort-Object -Unique) -join ', ')); stop whatever holds them first."
 }
-$scratch = Join-Path ([IO.Path]::GetTempPath()) "localswim-start-test-$([guid]::NewGuid())"
+$scratch = Join-Path ([IO.Path]::GetTempPath()) "localswim start test $([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $failures = [Collections.Generic.List[string]]::new()
 $running = [Collections.Generic.List[object]]::new()
@@ -98,6 +99,46 @@ try {
     $r = Invoke-Start @('-Disposable', '-Executable', "$scratch\unconfirmed\serve.cmd", '-DataDirectory', "$scratch\d1\data", '-Port', '48974',
         '-CredentialRoot', "$scratch\unconfirmed\creds", '-LogFile', "$scratch\unconfirmed\start.log") "$scratch\d1\local"
     Assert ($r.Code -ne 0 -and @(Get-Folders "$scratch\unconfirmed\creds").Count -eq 1) 'An unconfirmed launch keeps its credential folder.'
+
+    # The logon task's launcher: built as the installer builds it, it passes the script's exit
+    # code through and logs a PowerShell that will not start.
+    $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $launcher = "$scratch\bin\LocalswimTaskLauncher.exe"
+    New-Item -ItemType Directory -Path "$scratch\bin" | Out-Null
+    & $csc /nologo /target:winexe "/out:$launcher" (Join-Path $PSScriptRoot 'LocalswimTaskLauncher.cs') | Out-Null
+    Assert ($LASTEXITCODE -eq 0 -and (Test-Path $launcher)) 'The logon task launcher compiles.'
+    $pwsh = (Get-Command pwsh).Source
+    function Invoke-Launcher([string[]]$Arguments) {
+        $quoted = @($Arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } })
+        (Start-Process -FilePath $launcher -ArgumentList $quoted -Wait -PassThru).ExitCode
+    }
+    $saved = $env:LOCALAPPDATA
+    $env:LOCALAPPDATA = "$scratch\d1\local"
+    try {
+        $code = Invoke-Launcher (@("$scratch\d1\start.log", $pwsh, $start) + $d1)
+        Assert ($code -eq 0) 'The launcher returns 0 when the script succeeds.'
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 48972)
+        $listener.Start()
+        # Its own log, so only this run's line can satisfy the check.
+        $foreignLog = "$scratch\launcher foreign.log"
+        $viaLauncher = $foreign.Clone()
+        $viaLauncher[$viaLauncher.IndexOf('-LogFile') + 1] = $foreignLog
+        try {
+            $code = Invoke-Launcher (@($foreignLog, $pwsh, $start) + $viaLauncher)
+        }
+        finally {
+            $listener.Stop()
+        }
+        $refused = (Test-Path -LiteralPath $foreignLog) -and
+            (Select-String -LiteralPath $foreignLog -Pattern '48972 is in use by something other than localswim' -Quiet)
+        Assert ($code -eq 1 -and $refused) "The launcher returns the script's failure code after the script reached its port check."
+        $code = Invoke-Launcher @("$scratch\launcher.log", "$scratch\no-such-pwsh.exe", $start)
+        $attempts = @(Select-String -LiteralPath "$scratch\launcher.log" -Pattern 'could not start PowerShell .*attempt \d of 3').Count
+        Assert ($code -eq 1 -and $attempts -eq 3) 'The launcher tries a PowerShell that will not start 3 times, logging each.'
+    }
+    finally {
+        $env:LOCALAPPDATA = $saved
+    }
 
     # Receipt mode under a scratch LOCALAPPDATA: first launch, restart, and the guard.
     $port = 48975

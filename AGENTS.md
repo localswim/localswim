@@ -63,7 +63,9 @@ Development work is tracked on the **localswim V2 Dev** board
   `C:\Projects\localswim\localswim.exe`.
 - The scheduled task `localswim service` runs `scripts/Start-Localswim.ps1`
   when Terry signs in to Windows. A cold start of production MUST use that
-  script. Its log is `%LOCALAPPDATA%\localswim-v2\logs\start.log`. See
+  script. Its log is `%LOCALAPPDATA%\localswim-v2\logs\start.log`. When a merged
+  change touches `scripts/LocalswimTaskLauncher.cs` or the installer, the
+  architect MUST run `scripts/Install-LocalswimLogonTask.ps1` again. See
   [Start at sign-in](docs/windows-operations.md#start-at-sign-in).
 - The receipt and the launch credential files are an interface that agentspace,
   the board watcher and swimcoach read.

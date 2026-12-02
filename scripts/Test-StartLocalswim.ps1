@@ -99,6 +99,39 @@ try {
         '-CredentialRoot', "$scratch\unconfirmed\creds", '-LogFile', "$scratch\unconfirmed\start.log") "$scratch\d1\local"
     Assert ($r.Code -ne 0 -and @(Get-Folders "$scratch\unconfirmed\creds").Count -eq 1) 'An unconfirmed launch keeps its credential folder.'
 
+    # The logon task's launcher: built as the installer builds it, it passes the script's exit
+    # code through and logs a PowerShell that will not start.
+    $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $launcher = "$scratch\bin\LocalswimTaskLauncher.exe"
+    New-Item -ItemType Directory -Path "$scratch\bin" | Out-Null
+    & $csc /nologo /target:winexe "/out:$launcher" (Join-Path $PSScriptRoot 'LocalswimTaskLauncher.cs') | Out-Null
+    Assert ($LASTEXITCODE -eq 0 -and (Test-Path $launcher)) 'The logon task launcher compiles.'
+    $pwsh = (Get-Command pwsh).Source
+    function Invoke-Launcher([string[]]$Arguments) {
+        $quoted = @($Arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } })
+        (Start-Process -FilePath $launcher -ArgumentList $quoted -Wait -PassThru).ExitCode
+    }
+    $saved = $env:LOCALAPPDATA
+    $env:LOCALAPPDATA = "$scratch\d1\local"
+    try {
+        $code = Invoke-Launcher (@("$scratch\d1\start.log", $pwsh, $start) + $d1)
+        Assert ($code -eq 0) 'The launcher returns 0 when the script succeeds.'
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 48972)
+        $listener.Start()
+        try {
+            $code = Invoke-Launcher (@("$scratch\d1\start.log", $pwsh, $start) + $foreign)
+        }
+        finally {
+            $listener.Stop()
+        }
+        Assert ($code -eq 1) "The launcher returns the script's failure code."
+        $code = Invoke-Launcher @("$scratch\launcher.log", "$scratch\no-such-pwsh.exe", $start)
+        Assert ($code -eq 1 -and (Select-String -LiteralPath "$scratch\launcher.log" -Pattern 'could not start PowerShell' -Quiet)) 'The launcher logs a PowerShell that will not start.'
+    }
+    finally {
+        $env:LOCALAPPDATA = $saved
+    }
+
     # Receipt mode under a scratch LOCALAPPDATA: first launch, restart, and the guard.
     $port = 48975
     $local = "$scratch\r\local"

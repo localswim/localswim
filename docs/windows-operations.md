@@ -101,16 +101,20 @@ does nothing while localswim is already running.
 pwsh -NoProfile -File C:\Projects\localswim\scripts\Install-LocalswimLogonTask.ps1
 ```
 
-- The task runs at standard rights as an interactive principal, because the
-  credentials are protected with this user's DPAPI key. It runs at normal
-  priority, which the service inherits.
-- It runs under `conhost.exe --headless`, so no window appears. That switch is
-  undocumented but present in current Windows 11 builds.
-- It has no time limit, ignores a second start while one runs, and runs on
-  battery.
-- Task Scheduler always reports the task's Last Run Result as 0, because
-  `conhost.exe` exits 0 whatever the script does. `start.log` is the only record
-  of a failure, so check it after a sign-in.
+- The installer compiles `scripts/LocalswimTaskLauncher.cs` with the .NET
+  Framework C# compiler into `%LOCALAPPDATA%\localswim-v2\bin`, outside the
+  checkout. The task runs that launcher, which starts PowerShell with no window,
+  waits, and returns the script's exit code. The board watcher's relay task
+  starts the same way. Rerun the installer after changing the launcher's source.
+- The task runs 15 seconds after sign-in, at standard rights as an interactive
+  principal, because the credentials are protected with this user's DPAPI key.
+  It runs at normal priority, which the service inherits.
+- If the task fails to run, Task Scheduler retries it up to 3 times, a minute
+  apart. It has no time limit, ignores a second start while one runs, and runs
+  on battery.
+- The task's Last Run Result is the script's exit code: 0 when localswim started
+  or was already running. `start.log` records each step and every failure,
+  including a PowerShell that would not start, so check it after a sign-in.
 - Signing in after a shutdown or restart runs the task, including after a
   Fast Startup shutdown. Unlocking the screen or waking from sleep does not, and
   needs no launch, because the service keeps running. The task is not a
